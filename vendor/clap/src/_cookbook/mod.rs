@@ -15,6 +15,11 @@
 //! - Topics:
 //!   - Subcommands
 //!   - Cargo plugins
+//!   - custom terminal [styles][crate::Command::styles] (colors)
+//!
+//! find-like interface: [builder][find]
+//! - Topics:
+//!   - Position-sensitive flags
 //!
 //! git-like interface: [builder][git], [derive][git_derive]
 //! - Topics:
@@ -22,6 +27,7 @@
 //!   - External subcommands
 //!   - Optional subcommands
 //!   - Default subcommands
+//!   - [`last`][crate::Arg::last]
 //!
 //! pacman-like interface: [builder][pacman]
 //! - Topics:
@@ -38,7 +44,7 @@
 //!   - Topics:
 //!     - Subcommands
 //!
-//! repl: [builder][repl]
+//! repl: [builder][repl], [derive][repl_derive]
 //! - Topics:
 //!   - Read-Eval-Print Loops / Custom command lines
 
@@ -46,10 +52,12 @@ pub mod cargo_example;
 pub mod cargo_example_derive;
 pub mod escaped_positional;
 pub mod escaped_positional_derive;
+pub mod find;
 pub mod git;
 pub mod git_derive;
 pub mod multicall_busybox;
 pub mod multicall_hostname;
 pub mod pacman;
 pub mod repl;
+pub mod repl_derive;
 pub mod typed_derive;

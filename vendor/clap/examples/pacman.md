@@ -35,36 +35,31 @@ Searching for name...
 In the help, this looks like:
 ```console
 $ pacman -h
-pacman 5.2.1
-Pacman Development Team
 package manager utility
 
-USAGE:
-    pacman[EXE] <SUBCOMMAND>
+Usage: pacman[EXE] <COMMAND>
 
-OPTIONS:
-    -h, --help       Print help information
-    -V, --version    Print version information
+Commands:
+  query, -Q, --query  Query the package database.
+  sync, -S, --sync    Synchronize packages.
+  help                Print this message or the help of the given subcommand(s)
 
-SUBCOMMANDS:
-    help                Print this message or the help of the given subcommand(s)
-    query -Q --query    Query the package database.
-    sync -S --sync      Synchronize packages.
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
 
 $ pacman -S -h
-pacman[EXE]-sync 
 Synchronize packages.
 
-USAGE:
-    pacman[EXE] {sync|--sync|-S} [OPTIONS] [--] [package]...
+Usage: pacman[EXE] {sync|--sync|-S} [OPTIONS] [package]...
 
-ARGS:
-    <package>...    packages
+Arguments:
+  [package]...  packages
 
-OPTIONS:
-    -h, --help                  Print help information
-    -i, --info                  view package information
-    -s, --search <search>...    search remote repositories for matching strings
+Options:
+  -s, --search <search>...  search remote repositories for matching strings
+  -i, --info                view package information
+  -h, --help                Print help
 
 ```
 
@@ -72,14 +67,17 @@ And errors:
 ```console
 $ pacman -S -s foo -i bar
 ? failed
-error: The argument '--search <search>...' cannot be used with '--info'
+error: the argument '--search <search>...' cannot be used with '--info'
 
-USAGE:
-    pacman[EXE] {sync|--sync|-S} --search <search>... <package>...
+Usage: pacman[EXE] {sync|--sync|-S} --search <search>... <package>...
 
-For more information try --help
+For more information, try '--help'.
 
 ```
 
+<div class="warning">
+
 **NOTE:** Keep in mind that subcommands, flags, and long flags are *case sensitive*: `-Q` and `-q` are different flags/subcommands. For example, you can have both `-Q` subcommand and `-q` flag, and they will be properly disambiguated.
 Let's make a quick program to illustrate.
+
+</div>
