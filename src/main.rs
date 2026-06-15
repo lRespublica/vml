@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use byte_unit::Byte;
-use clap::{ArgMatches, Values};
+use clap::ArgMatches;
 use comfy_table::presets::UTF8_FULL;
 use comfy_table::{Cell, Color, ContentArrangement, Table};
 use env_logger::Env;
@@ -46,11 +46,11 @@ fn list(vmc: &VMsCreator, config: &Config, fold: bool, unfold: bool) -> Result<B
 }
 
 async fn create(config: &Config, create_matches: &ArgMatches) -> Result<()> {
-    let names: Vec<&str> = if create_matches.is_present("names") {
-        create_matches.values_of("names").unwrap().collect()
-    } else if let Some(name) = create_matches.value_of("name-same-image") {
+    let names: Vec<&str> = if create_matches.contains_id("names") {
+        create_matches.get_many::<String>("names").map(|v| v.map(String::as_str)).unwrap().collect()
+    } else if let Some(name) = create_matches.get_one::<String>("name-same-image").map(String::as_str) {
         vec![name]
-    } else if let Some(name) = create_matches.value_of("NAME") {
+    } else if let Some(name) = create_matches.get_one::<String>("NAME").map(String::as_str) {
         vec![name]
     } else {
         vec![]
@@ -59,13 +59,13 @@ async fn create(config: &Config, create_matches: &ArgMatches) -> Result<()> {
     let mut vm_config: VMConfig = Default::default();
 
     let image =
-        create_matches.value_of("image").or_else(|| create_matches.value_of("name-same-image"));
+        create_matches.get_one::<String>("image").map(String::as_str).or_else(|| create_matches.get_one::<String>("name-same-image").map(String::as_str));
 
-    let exists = if create_matches.is_present("exists-fail") {
+    let exists = if create_matches.get_flag("exists-fail") {
         CreateExistsAction::Fail
-    } else if create_matches.is_present("exists-ignore") {
+    } else if create_matches.get_flag("exists-ignore") {
         CreateExistsAction::Ignore
-    } else if create_matches.is_present("exists-replace") {
+    } else if create_matches.get_flag("exists-replace") {
         CreateExistsAction::Replace
     } else {
         config.commands.create.exists
@@ -81,56 +81,56 @@ async fn create(config: &Config, create_matches: &ArgMatches) -> Result<()> {
         }
     }
 
-    vm_config.nproc = create_matches.value_of("nproc").map(|m| StringOrUint::S(m.to_string()));
-    vm_config.memory = create_matches.value_of("memory").map(|m| m.to_string());
+    vm_config.nproc = create_matches.get_one::<String>("nproc").map(String::as_str).map(|m| StringOrUint::S(m.to_string()));
+    vm_config.memory = create_matches.get_one::<String>("memory").map(String::as_str).map(|m| m.to_string());
     vm_config.minimum_disk_size = create_matches
-        .value_of("minimum-disk-size")
+        .get_one::<String>("minimum-disk-size").map(String::as_str)
         .map(|s| Byte::from_str(s).expect("Should be checked by cli"));
 
     vm_config.cloud_init_image = create_matches.get_one::<PathBuf>("cloud-init-image").cloned();
-    if create_matches.is_present("no-cloud-init") {
+    if create_matches.get_flag("no-cloud-init") {
         vm_config.cloud_init = Some(false)
-    } else if create_matches.is_present("cloud-init") {
+    } else if create_matches.get_flag("cloud-init") {
         vm_config.cloud_init = Some(true)
     }
 
-    if create_matches.is_present("properties") {
+    if create_matches.contains_id("properties") {
         vm_config.properties =
-            Some(create_matches.values_of("properties").unwrap().map(|s| s.to_string()).collect());
+            Some(create_matches.get_many::<String>("properties").map(|v| v.map(String::as_str)).unwrap().map(|s| s.to_string()).collect());
     }
 
-    if create_matches.is_present("net-user") {
+    if create_matches.get_flag("net-user") {
         vm_config.net = Some(ConfigNet::User);
-    } else if create_matches.is_present("net-tap") {
+    } else if create_matches.contains_id("net-tap") {
         vm_config.net = Some(ConfigNet::Tap {
-            tap: create_matches.value_of("net-tap").map(|t| t.to_string()),
-            address: create_matches.value_of("net-address").map(|t| t.to_string()),
-            gateway: create_matches.value_of("net-gateway").map(|g| g.to_string()),
+            tap: create_matches.get_one::<String>("net-tap").map(String::as_str).map(|t| t.to_string()),
+            address: create_matches.get_one::<String>("net-address").map(String::as_str).map(|t| t.to_string()),
+            gateway: create_matches.get_one::<String>("net-gateway").map(String::as_str).map(|g| g.to_string()),
             nameservers: create_matches
-                .values_of("net-nameservers")
+                .get_many::<String>("net-nameservers").map(|v| v.map(String::as_str))
                 .map(|ns| ns.map(|n| n.to_string()).collect()),
         });
-    } else if create_matches.is_present("net-none") {
+    } else if create_matches.get_flag("net-none") {
         vm_config.net = Some(ConfigNet::None);
     }
 
-    vm_config.nic_model = create_matches.value_of("nic-model").map(|n| n.to_string());
+    vm_config.nic_model = create_matches.get_one::<String>("nic-model").map(String::as_str).map(|n| n.to_string());
 
-    if create_matches.is_present("display-console") {
+    if create_matches.get_flag("display-console") {
         vm_config.display = Some("console".to_string())
-    } else if create_matches.is_present("display-gtk") {
+    } else if create_matches.get_flag("display-gtk") {
         vm_config.display = Some("gtk".to_string())
-    } else if create_matches.is_present("display-none") {
+    } else if create_matches.get_flag("display-none") {
         vm_config.display = Some("none".to_string())
     }
 
     let mut config_ssh = ConfigSsh::default();
     let mut edited_config_ssh = false;
-    if let Some(user) = create_matches.value_of("ssh-user") {
+    if let Some(user) = create_matches.get_one::<String>("ssh-user").map(String::as_str) {
         config_ssh.user = Some(user.to_string());
         edited_config_ssh = true;
     }
-    if let Some(key) = create_matches.value_of("ssh-key") {
+    if let Some(key) = create_matches.get_one::<String>("ssh-key").map(String::as_str) {
         config_ssh.key = Some(key.to_string());
         edited_config_ssh = true;
     }
@@ -140,7 +140,7 @@ async fn create(config: &Config, create_matches: &ArgMatches) -> Result<()> {
 
     let available_images = vml::images::available(&config.images).unwrap_or_default();
 
-    let show_pb = !create_matches.is_present("no-progress-bar");
+    let show_pb = !create_matches.get_flag("no-progress-bar");
 
     for name in names {
         vml::create_vm(config, &vm_config, name, image, exists, &available_images, show_pb)
@@ -153,43 +153,43 @@ async fn create(config: &Config, create_matches: &ArgMatches) -> Result<()> {
 fn start(config: &Config, start_matches: &ArgMatches, vmc: &mut VMsCreator) -> Result<()> {
     set_specifications(vmc, start_matches);
 
-    let ssh = config.commands.start.ssh && !start_matches.is_present("no-ssh")
-        || start_matches.is_present("ssh");
+    let ssh = config.commands.start.ssh && !start_matches.get_flag("no-ssh")
+        || start_matches.get_flag("ssh");
 
     let wait_ssh = ssh
-        || config.commands.start.wait_ssh.on && !start_matches.is_present("no-wait-ssh")
-        || start_matches.is_present("wait-ssh");
-    let cloud_init = if start_matches.is_present("no-cloud-init") {
+        || config.commands.start.wait_ssh.on && !start_matches.get_flag("no-wait-ssh")
+        || start_matches.get_flag("wait-ssh");
+    let cloud_init = if start_matches.get_flag("no-cloud-init") {
         Some(false)
-    } else if start_matches.is_present("cloud-init") {
+    } else if start_matches.get_flag("cloud-init") {
         Some(true)
     } else {
         None
     };
 
-    let snapshot = start_matches.is_present("snapshot");
+    let snapshot = start_matches.get_flag("snapshot");
 
-    let drives: Vec<&str> = if let Some(drives) = start_matches.values_of("drives") {
+    let drives: Vec<&str> = if let Some(drives) = start_matches.get_many::<String>("drives").map(|v| v.map(String::as_str)) {
         drives.collect()
     } else {
         vec![]
     };
 
-    let running = if start_matches.is_present("running-fail") {
+    let running = if start_matches.get_flag("running-fail") {
         StartRunningAction::Fail
-    } else if start_matches.is_present("running-ignore") {
+    } else if start_matches.get_flag("running-ignore") {
         StartRunningAction::Ignore
-    } else if start_matches.is_present("running-restart") {
+    } else if start_matches.get_flag("running-restart") {
         StartRunningAction::Restart
     } else {
         config.commands.start.running
     };
 
-    let display = if start_matches.is_present("display-console") {
+    let display = if start_matches.get_flag("display-console") {
         Some("console".to_string())
-    } else if start_matches.is_present("display-gtk") {
+    } else if start_matches.get_flag("display-gtk") {
         Some("gtk".to_string())
-    } else if start_matches.is_present("display-none") {
+    } else if start_matches.get_flag("display-none") {
         Some("none".to_string())
     } else {
         None
@@ -281,6 +281,34 @@ fn args_without_host() -> Vec<String> {
     args
 }
 
+fn rewrite_legacy_aliases(args: Vec<std::ffi::OsString>) -> Vec<std::ffi::OsString> {
+    // Replace deprecated convenience commands removed when migrating off
+    // clap's `Command::replace` (gone in clap v4).
+    //   `vml images ...`        → `vml image ls ...`
+    //   `vml image update ...`  → `vml image pull --outdate ...`
+    let mut out: Vec<std::ffi::OsString> = Vec::with_capacity(args.len() + 2);
+    let mut iter = args.into_iter();
+    if let Some(prog) = iter.next() {
+        out.push(prog);
+    }
+    let rest: Vec<std::ffi::OsString> = iter.collect();
+    let first = rest.first().and_then(|s| s.to_str()).unwrap_or("");
+    let second = rest.get(1).and_then(|s| s.to_str()).unwrap_or("");
+    if first == "images" {
+        out.push("image".into());
+        out.push("ls".into());
+        out.extend(rest.into_iter().skip(1));
+    } else if first == "image" && second == "update" {
+        out.push("image".into());
+        out.push("pull".into());
+        out.push("--outdate".into());
+        out.extend(rest.into_iter().skip(2));
+    } else {
+        out.extend(rest);
+    }
+    out
+}
+
 fn parse_user_at_name(user_at_name: &str) -> (Option<&str>, &str) {
     if user_at_name.contains('@') {
         let user_name: Vec<&str> = user_at_name.splitn(2, '@').collect();
@@ -290,20 +318,19 @@ fn parse_user_at_name(user_at_name: &str) -> (Option<&str>, &str) {
     }
 }
 
-fn matches_valid_value<S: AsRef<str>>(matches: &ArgMatches, key: S) -> Option<&str> {
-    if matches.is_valid_arg(key.as_ref()) {
-        matches.value_of(key.as_ref())
-    } else {
-        None
-    }
+fn matches_valid_value<'a, S: AsRef<str>>(matches: &'a ArgMatches, key: S) -> Option<&'a str> {
+    matches.try_get_one::<String>(key.as_ref()).ok().flatten().map(String::as_str)
 }
 
-fn matches_valid_values<S: AsRef<str>>(matches: &ArgMatches, key: S) -> Option<Values<'_>> {
-    if matches.is_valid_arg(key.as_ref()) {
-        matches.values_of(key.as_ref())
-    } else {
-        None
-    }
+fn matches_valid_values<'a, S: AsRef<str>>(
+    matches: &'a ArgMatches,
+    key: S,
+) -> Option<impl Iterator<Item = &'a str>> {
+    matches
+        .try_get_many::<String>(key.as_ref())
+        .ok()
+        .flatten()
+        .map(|v| v.map(String::as_str))
 }
 
 fn set_specifications(vmc: &mut VMsCreator, matches: &ArgMatches) {
@@ -332,7 +359,7 @@ fn set_specifications(vmc: &mut VMsCreator, matches: &ArgMatches) {
         vmc.tags(&tags);
     }
 
-    if matches_valid_value(matches, "running").is_some() {
+    if matches.try_get_one::<bool>("running").ok().flatten().copied().unwrap_or(false) {
         vmc.with_pid(WithPid::Filter);
     }
 }
@@ -340,15 +367,16 @@ fn set_specifications(vmc: &mut VMsCreator, matches: &ArgMatches) {
 #[tokio::main]
 async fn main() -> Result<()> {
     files::install_main_config()?;
-    let matches = cli::build_cli().get_matches();
+    let raw_args: Vec<std::ffi::OsString> = rewrite_legacy_aliases(env::args_os().collect());
+    let matches = cli::build_cli().get_matches_from(raw_args);
     let config = Config::new()?;
-    let level = matches.value_of("log-level").unwrap_or(config.log_level.as_str());
+    let level = matches.get_one::<String>("log-level").map(String::as_str).unwrap_or(config.log_level.as_str());
     env_logger::Builder::from_env(Env::default().default_filter_or(level))
         .format_target(false)
         .format_timestamp(None)
         .init();
 
-    if let Some(host) = matches.value_of("host") {
+    if let Some(host) = matches.get_one::<String>("host").map(String::as_str) {
         let args: Vec<String> = args_without_host();
         let mut ssh = Command::new("ssh");
         if matches.subcommand_matches("ssh").is_some() {
@@ -366,14 +394,14 @@ async fn main() -> Result<()> {
     let embedded_iamges_toml = files::get_config("images.toml")?;
     images::update_images_file(embedded_iamges_toml)?;
     let mut vmc = VMsCreator::new(&config);
-    if matches.is_present("all-vms") {
+    if matches.get_flag("all-vms") {
         vmc.all();
     }
 
-    if let Some(vm_config) = matches.value_of("vm-config") {
+    if let Some(vm_config) = matches.get_one::<String>("vm-config").map(String::as_str) {
         vmc.vm_config(&fs::read_to_string(vm_config)?);
     }
-    if matches.is_present("minimal-vm-config") {
+    if matches.get_flag("minimal-vm-config") {
         vmc.minimal_vm_config();
     }
 
@@ -402,17 +430,17 @@ async fn main() -> Result<()> {
                 }
 
                 Some(("add", add_image_matches)) => {
-                    let name = add_image_matches.value_of("name").unwrap();
-                    let url = add_image_matches.value_of("url").unwrap();
+                    let name = add_image_matches.get_one::<String>("name").map(String::as_str).unwrap();
+                    let url = add_image_matches.get_one::<String>("url").map(String::as_str).unwrap();
                     let mut builder = ImageBuilder::new(name, url);
 
-                    if let Some(change) = add_image_matches.values_of("change") {
+                    if let Some(change) = add_image_matches.get_many::<String>("change").map(|v| v.map(String::as_str)) {
                         builder.change(&change.map(str::to_string).collect::<Vec<_>>());
                     }
-                    if let Some(properties) = add_image_matches.values_of("properties") {
+                    if let Some(properties) = add_image_matches.get_many::<String>("properties").map(|v| v.map(String::as_str)) {
                         builder.properties(&properties.map(str::to_string).collect::<Vec<_>>());
                     }
-                    if let Some(description) = add_image_matches.value_of("description") {
+                    if let Some(description) = add_image_matches.get_one::<String>("description").map(String::as_str) {
                         builder.description(description);
                     }
                     if let Some(update_after_days) =
@@ -422,10 +450,10 @@ async fn main() -> Result<()> {
                     }
 
                     let pull = config.commands.image.add.pull
-                        && !add_image_matches.is_present("no-pull")
-                        || add_image_matches.is_present("pull");
+                        && !add_image_matches.get_flag("no-pull")
+                        || add_image_matches.get_flag("pull");
 
-                    let show_pb = !add_image_matches.is_present("no-progress-bar");
+                    let show_pb = !add_image_matches.get_flag("no-progress-bar");
 
                     vml::images::add(&builder)?;
                     if pull {
@@ -435,11 +463,11 @@ async fn main() -> Result<()> {
 
                 Some(("remove", remove_image_matches)) => {
                     let images: Vec<String> =
-                        if let Some(images) = remove_image_matches.values_of("images") {
+                        if let Some(images) = remove_image_matches.get_many::<String>("images").map(|v| v.map(String::as_str)) {
                             images.map(|i| i.to_string()).collect()
-                        } else if let Some(image) = remove_image_matches.value_of("IMAGE") {
+                        } else if let Some(image) = remove_image_matches.get_one::<String>("IMAGE").map(String::as_str) {
                             vec![image.to_string()]
-                        } else if remove_image_matches.is_present("all") {
+                        } else if remove_image_matches.get_flag("all") {
                             vml::images::list(&[images_dir])?
                         } else {
                             bail!(Error::EmptyVMsList);
@@ -453,8 +481,8 @@ async fn main() -> Result<()> {
                 Some(("store", store_images_matches)) => {
                     set_specifications(&mut vmc, store_images_matches);
                     vmc.with_pid(WithPid::Without);
-                    let image_template = store_images_matches.value_of("image");
-                    let force = store_images_matches.is_present("force");
+                    let image_template = store_images_matches.get_one::<String>("image").map(String::as_str);
+                    let force = store_images_matches.get_flag("force");
 
                     for vm in vmc.create()? {
                         let image = if let Some(template) = image_template {
@@ -468,21 +496,21 @@ async fn main() -> Result<()> {
 
                 Some(("pull", pull_images_matches)) => {
                     let available_images = vml::images::available(&config.images)?;
-                    let images = if let Some(images) = pull_images_matches.values_of("IMAGES") {
+                    let images = if let Some(images) = pull_images_matches.get_many::<String>("IMAGES").map(|v| v.map(String::as_str)) {
                         let names =
                             images.map(|image| image.to_string()).collect::<HashSet<String>>();
                         available_images.filter(|i| names.contains(&i.name))
-                    } else if pull_images_matches.is_present("available") {
+                    } else if pull_images_matches.get_flag("available") {
                         available_images
-                    } else if pull_images_matches.is_present("exists") {
+                    } else if pull_images_matches.get_flag("exists") {
                         available_images.exists()
-                    } else if pull_images_matches.is_present("outdate") {
+                    } else if pull_images_matches.get_flag("outdate") {
                         available_images.outdate()
                     } else {
                         panic!("Unknown image pull options {:?}", &pull_images_matches)
                     };
 
-                    let show_pb = !pull_images_matches.is_present("no-progress-bar");
+                    let show_pb = !pull_images_matches.get_flag("no-progress-bar");
 
                     for image in images {
                         image.pull(show_pb).await?;
@@ -494,7 +522,7 @@ async fn main() -> Result<()> {
 
         Some(("clean", clean_matches)) => {
             set_specifications(&mut vmc, clean_matches);
-            if clean_matches.is_present("all") {
+            if clean_matches.get_flag("all") {
                 vmc.all()
             }
 
@@ -521,11 +549,11 @@ async fn main() -> Result<()> {
 
         Some(("stop", stop_matches)) => {
             set_specifications(&mut vmc, stop_matches);
-            if stop_matches.is_present("all") {
+            if stop_matches.get_flag("all") {
                 vmc.all()
             }
 
-            let force = stop_matches.is_present("force");
+            let force = stop_matches.get_flag("force");
 
             vmc.with_pid(WithPid::Filter);
             vmc.error_on_empty();
@@ -539,14 +567,14 @@ async fn main() -> Result<()> {
         Some(("ssh", ssh_matches)) => {
             set_specifications(&mut vmc, ssh_matches);
 
-            let mut user = ssh_matches.value_of("user");
-            if let Some(name) = ssh_matches.value_of("NAME") {
+            let mut user = ssh_matches.get_one::<String>("user").map(String::as_str);
+            if let Some(name) = ssh_matches.get_one::<String>("NAME").map(String::as_str) {
                 let (user_from_arg, _name) = parse_user_at_name(name);
                 user = user.or(user_from_arg);
             }
 
-            let ssh_options: Vec<&str> = if ssh_matches.is_present("ssh-options") {
-                ssh_matches.values_of("ssh-options").unwrap().collect()
+            let ssh_options: Vec<&str> = if ssh_matches.contains_id("ssh-options") {
+                ssh_matches.get_many::<String>("ssh-options").map(|v| v.map(String::as_str)).unwrap().collect()
             } else {
                 Vec::new()
             };
@@ -554,21 +582,21 @@ async fn main() -> Result<()> {
             let mut ssh_flags: Vec<String> = Vec::new();
             let bool_flags = &["A", "N", "Y", "f"];
             for &flag in bool_flags {
-                if ssh_matches.is_present(flag) {
+                if ssh_matches.get_flag(flag) {
                     ssh_flags.push(format!("-{}", flag));
                 }
             }
             let value_flags = &["L", "R", "W"];
             for flag in value_flags {
-                if let Some(value) = ssh_matches.value_of(flag) {
+                if let Some(value) = ssh_matches.get_one::<String>(flag).map(String::as_str) {
                     ssh_flags.push(format!("-{}", flag));
                     ssh_flags.push(value.to_string());
                 }
             }
 
-            let rm = ssh_matches.is_present("rm");
+            let rm = ssh_matches.get_flag("rm");
 
-            let cmd: Option<Vec<&str>> = ssh_matches.values_of("cmd").map(|v| v.collect());
+            let cmd: Option<Vec<&str>> = ssh_matches.get_many::<String>("cmd").map(|v| v.map(String::as_str)).map(|v| v.collect());
 
             if vmc.is_all() {
                 vmc.with_pid(WithPid::Filter);
@@ -585,7 +613,7 @@ async fn main() -> Result<()> {
                     vm.remove()?;
                     debug!("Removed {}", &name);
                 }
-                if res != Some(0) && ssh_matches.is_present("check") {
+                if res != Some(0) && ssh_matches.get_flag("check") {
                     if let Some(code) = res {
                         std::process::exit(code);
                     } else {
@@ -598,37 +626,37 @@ async fn main() -> Result<()> {
         Some(("rsync-to", rsync_to_matches)) => {
             set_specifications(&mut vmc, rsync_to_matches);
 
-            let mut user = rsync_to_matches.value_of("user");
-            if let Some(name) = rsync_to_matches.value_of("NAME") {
+            let mut user = rsync_to_matches.get_one::<String>("user").map(String::as_str);
+            if let Some(name) = rsync_to_matches.get_one::<String>("NAME").map(String::as_str) {
                 let (user_from_arg, _name) = parse_user_at_name(name);
                 user = user.or(user_from_arg);
             }
 
-            let mut rsync_options: Vec<&str> = if rsync_to_matches.is_present("rsync-options") {
-                rsync_to_matches.values_of("rsync-options").unwrap().collect()
+            let mut rsync_options: Vec<&str> = if rsync_to_matches.contains_id("rsync-options") {
+                rsync_to_matches.get_many::<String>("rsync-options").map(|v| v.map(String::as_str)).unwrap().collect()
             } else {
                 Vec::new()
             };
-            if rsync_to_matches.is_present("archive") {
+            if rsync_to_matches.get_flag("archive") {
                 rsync_options.push("--archive");
             }
-            if rsync_to_matches.is_present("verbose") {
+            if rsync_to_matches.get_flag("verbose") {
                 rsync_options.push("--verbose");
             }
-            if rsync_to_matches.is_present("P") {
+            if rsync_to_matches.get_flag("P") {
                 rsync_options.push("-P");
             }
 
-            let check = config.commands.rsync.check && !rsync_to_matches.is_present("no-check")
-                || rsync_to_matches.is_present("check");
+            let check = config.commands.rsync.check && !rsync_to_matches.get_flag("no-check")
+                || rsync_to_matches.get_flag("check");
 
-            let sources = rsync_to_matches.values_of("sources");
-            let template = rsync_to_matches.value_of("template");
+            let sources = rsync_to_matches.get_many::<String>("sources").map(|v| v.map(String::as_str));
+            let template = rsync_to_matches.get_one::<String>("template").map(String::as_str);
 
-            let destination = if rsync_to_matches.is_present("list") {
+            let destination = if rsync_to_matches.get_flag("list") {
                 None
             } else {
-                Some(rsync_to_matches.value_of("destination").unwrap_or_default())
+                Some(rsync_to_matches.get_one::<String>("destination").map(String::as_str).unwrap_or_default())
             };
 
             if vmc.is_all() {
@@ -652,38 +680,38 @@ async fn main() -> Result<()> {
         Some(("rsync-from", rsync_from_matches)) => {
             set_specifications(&mut vmc, rsync_from_matches);
 
-            let mut user = rsync_from_matches.value_of("user");
-            if let Some(name) = rsync_from_matches.value_of("NAME") {
+            let mut user = rsync_from_matches.get_one::<String>("user").map(String::as_str);
+            if let Some(name) = rsync_from_matches.get_one::<String>("NAME").map(String::as_str) {
                 let (user_from_arg, _name) = parse_user_at_name(name);
                 user = user.or(user_from_arg);
             }
 
-            let mut rsync_options: Vec<&str> = if rsync_from_matches.is_present("rsync-options") {
-                rsync_from_matches.values_of("rsync-options").unwrap().collect()
+            let mut rsync_options: Vec<&str> = if rsync_from_matches.contains_id("rsync-options") {
+                rsync_from_matches.get_many::<String>("rsync-options").map(|v| v.map(String::as_str)).unwrap().collect()
             } else {
                 Vec::new()
             };
-            if rsync_from_matches.is_present("archive") {
+            if rsync_from_matches.get_flag("archive") {
                 rsync_options.push("--archive");
             }
-            if rsync_from_matches.is_present("verbose") {
+            if rsync_from_matches.get_flag("verbose") {
                 rsync_options.push("--verbose");
             }
-            if rsync_from_matches.is_present("P") {
+            if rsync_from_matches.get_flag("P") {
                 rsync_options.push("-P");
             }
 
-            let check = config.commands.rsync.check && !rsync_from_matches.is_present("no-check")
-                || rsync_from_matches.is_present("check");
+            let check = config.commands.rsync.check && !rsync_from_matches.get_flag("no-check")
+                || rsync_from_matches.get_flag("check");
 
-            let sources: Vec<&str> = rsync_from_matches.values_of("sources").unwrap().collect();
+            let sources: Vec<&str> = rsync_from_matches.get_many::<String>("sources").map(|v| v.map(String::as_str)).unwrap().collect();
 
             let cwd = env::current_dir().unwrap();
             let cwd = cwd.to_string_lossy();
-            let destination = if rsync_from_matches.is_present("list") {
+            let destination = if rsync_from_matches.get_flag("list") {
                 None
             } else {
-                Some(rsync_from_matches.value_of("destination").unwrap_or(&cwd))
+                Some(rsync_from_matches.get_one::<String>("destination").map(String::as_str).unwrap_or(&cwd))
             };
 
             if vmc.is_all() {
@@ -708,14 +736,14 @@ async fn main() -> Result<()> {
         Some(("show", show_matches)) => {
             vmc.all();
 
-            if !show_matches.is_present("all") {
+            if !show_matches.get_flag("all") {
                 vmc.with_pid(WithPid::Filter);
             } else {
                 vmc.with_pid(WithPid::Option);
             }
 
-            let format_debug = show_matches.is_present("format-debug");
-            let format_json = show_matches.is_present("format-json");
+            let format_debug = show_matches.get_flag("format-debug");
+            let format_json = show_matches.get_flag("format-json");
 
             set_specifications(&mut vmc, show_matches);
 
@@ -767,7 +795,7 @@ async fn main() -> Result<()> {
         Some(("list", list_matches)) => {
             vmc.all();
 
-            if !list_matches.is_present("all") && !config.commands.list.all {
+            if !list_matches.get_flag("all") && !config.commands.list.all {
                 vmc.with_pid(WithPid::Filter);
             }
 
@@ -776,8 +804,8 @@ async fn main() -> Result<()> {
             let names = list(
                 &vmc,
                 &config,
-                list_matches.is_present("fold"),
-                list_matches.is_present("unfold"),
+                list_matches.get_flag("fold"),
+                list_matches.get_flag("unfold"),
             )?;
 
             for name in names {
@@ -788,7 +816,7 @@ async fn main() -> Result<()> {
         Some(("monitor", monitor_matches)) => {
             set_specifications(&mut vmc, monitor_matches);
 
-            let command = monitor_matches.value_of("command");
+            let command = monitor_matches.get_one::<String>("command").map(String::as_str);
 
             if vmc.is_all() {
                 vmc.with_pid(WithPid::Filter);
@@ -813,10 +841,10 @@ async fn main() -> Result<()> {
         Some(("remove", remove_matches)) => {
             set_specifications(&mut vmc, remove_matches);
 
-            let force = remove_matches.is_present("force");
-            let verbose = remove_matches.is_present("verbose") || config.commands.remove.verbose;
+            let force = remove_matches.get_flag("force");
+            let verbose = remove_matches.get_flag("verbose") || config.commands.remove.verbose;
             let interactive =
-                remove_matches.is_present("interactive") || config.commands.remove.interactive;
+                remove_matches.get_flag("interactive") || config.commands.remove.interactive;
 
             vmc.with_pid(WithPid::Option);
             vmc.error_on_empty();
@@ -845,11 +873,11 @@ async fn main() -> Result<()> {
         }
 
         Some(("get-file", get_file_matches)) => {
-            files::show_file(get_file_matches.value_of("path").unwrap())?
+            files::show_file(get_file_matches.get_one::<String>("path").map(String::as_str).unwrap())?
         }
 
         Some(("completion", completion_matches)) => {
-            cli::completion(completion_matches.value_of("SHELL").unwrap())?
+            cli::completion(completion_matches.get_one::<String>("SHELL").map(String::as_str).unwrap())?
         }
 
         Some((ext, sub_matches)) => {
